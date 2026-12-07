@@ -9,6 +9,7 @@ import 'package:homiletics/theme/app_theme.dart';
 import 'package:homiletics/theme/home_widgets.dart';
 import 'package:homiletics/theme/widgets.dart';
 import 'package:homiletics/utils/study_launch_uri.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:homiletics/classes/language.dart';
@@ -192,6 +193,23 @@ class _CurrentLessonState extends State<CurrentLesson> {
     _filterSchedules(value == _allStudies ? null : value);
   }
 
+  /// Desktops get previous/next arrows by the page dots: a mouse can't
+  /// swipe, and dragging a card isn't something people think to try.
+  static bool get _showPageArrows => switch (defaultTargetPlatform) {
+        TargetPlatform.windows ||
+        TargetPlatform.linux ||
+        TargetPlatform.macOS =>
+          true,
+        _ => false,
+      };
+
+  void _goToPage(int delta) {
+    final int target =
+        (_currentPage + delta).clamp(0, _filteredSchedules.length - 1);
+    _pageController.animateToPage(target,
+        duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_filteredSchedules.isEmpty) return const SizedBox.shrink();
@@ -241,30 +259,67 @@ class _CurrentLessonState extends State<CurrentLesson> {
                 ),
               ),
               Positioned.fill(
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: _filteredSchedules.length,
-                  onPageChanged: (index) =>
-                      setState(() => _currentPage = index),
-                  itemBuilder: (context, index) {
-                    final PassageSchedule schedule = _filteredSchedules[index];
-                    return Padding(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: _pageGutter),
-                      child: _WeekCard(
-                        schedule: schedule,
-                        overline: _overlineFor(l, index),
-                        pillMaxWidth: pillMaxWidth,
-                        filter: pill(schedule),
-                      ),
-                    );
-                  },
+                // Flutter's default scroll behavior ignores mouse drags, so
+                // on a desktop without a trackpad the cards couldn't be
+                // swiped at all. Let every pointer drag them.
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context)
+                      .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                  child: PageView.builder(
+                    controller: _pageController,
+                    itemCount: _filteredSchedules.length,
+                    onPageChanged: (index) =>
+                        setState(() => _currentPage = index),
+                    itemBuilder: (context, index) {
+                      final PassageSchedule schedule = _filteredSchedules[index];
+                      return Padding(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: _pageGutter),
+                        child: _WeekCard(
+                          schedule: schedule,
+                          overline: _overlineFor(l, index),
+                          pillMaxWidth: pillMaxWidth,
+                          filter: pill(schedule),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          PageDots(count: _filteredSchedules.length, index: _currentPage),
+          _showPageArrows && _filteredSchedules.length > 1
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: _pageGutter),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        key: const ValueKey('weekCardPrevious'),
+                        tooltip: MaterialLocalizations.of(context)
+                            .previousPageTooltip,
+                        icon: const Icon(Icons.chevron_left_rounded),
+                        onPressed:
+                            _currentPage > 0 ? () => _goToPage(-1) : null,
+                      ),
+                      Expanded(
+                        child: PageDots(
+                            count: _filteredSchedules.length,
+                            index: _currentPage),
+                      ),
+                      IconButton(
+                        key: const ValueKey('weekCardNext'),
+                        tooltip:
+                            MaterialLocalizations.of(context).nextPageTooltip,
+                        icon: const Icon(Icons.chevron_right_rounded),
+                        onPressed: _currentPage < _filteredSchedules.length - 1
+                            ? () => _goToPage(1)
+                            : null,
+                      ),
+                    ],
+                  ),
+                )
+              : PageDots(count: _filteredSchedules.length, index: _currentPage),
         ],
       );
     });
