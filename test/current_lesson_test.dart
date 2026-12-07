@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:homiletics/classes/language.dart';
 import 'package:homiletics/classes/passage_schedule.dart';
+import 'package:homiletics/common/arrow_key_paging.dart';
 import 'package:homiletics/components/current_lesson.dart';
 import 'package:homiletics/l10n/generated/app_localizations.dart';
 import 'package:homiletics/theme/app_theme.dart';
@@ -22,7 +24,22 @@ final List<PassageSchedule> _weeks = [
     ),
 ];
 
-Widget _app() => MaterialApp(
+/// Ten weeks around today: five rolled out (the last, index 4, is this
+/// week) and five still to come.
+List<PassageSchedule> _aroundToday() {
+  final DateTime now = DateTime.now();
+  return [
+    for (int i = 0; i < 10; i++)
+      PassageSchedule(
+        passage: 'Romans ${i + 1}',
+        rollout: now.add(Duration(days: 7 * (i - 4) - 1)),
+        lesson: 'Lesson ${i + 1}',
+        study: 'https://example.org/romans',
+      ),
+  ];
+}
+
+Widget _app([List<PassageSchedule>? weeks]) => MaterialApp(
       locale: const Locale('en'),
       supportedLocales: [for (final l in Language.all) l.locale],
       localizationsDelegates: const [
@@ -32,8 +49,13 @@ Widget _app() => MaterialApp(
         GlobalWidgetsLocalizations.delegate,
       ],
       theme: buildAppTheme(Brightness.light),
+      builder: (context, child) => ArrowKeyPaging.wrap(child!),
       home: Scaffold(
-          body: ListView(children: [CurrentLesson(schedules: _weeks)])),
+        body: ListView(children: [
+          CurrentLesson(schedules: weeks ?? _weeks),
+          const TextField(key: ValueKey('field')),
+        ]),
+      ),
     );
 
 int _page(WidgetTester tester) =>
@@ -92,4 +114,85 @@ void main() {
     expect(find.byKey(const ValueKey('weekCardPrevious')), findsNothing);
     expect(find.byKey(const ValueKey('weekCardNext')), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('arrow keys flip the cards', (tester) async {
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    expect(_page(tester), 2);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 1);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 2);
+
+    // Past the last card nothing happens.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('arrow keys stay with a focused text field', (tester) async {
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('field')));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('"This week" returns to the current week', (tester) async {
+    await tester.pumpWidget(_app(_aroundToday()));
+    await tester.pumpAndSettle();
+    final Finder thisWeek = find.byKey(const ValueKey('weekCardThisWeek'));
+    expect(_page(tester), 4);
+    expect(thisWeek, findsNothing);
+
+    // Ahead of this week: the button points back.
+    for (int i = 0; i < 5; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    expect(_page(tester), 9);
+    expect(
+        find.descendant(
+            of: thisWeek, matching: find.byIcon(Icons.arrow_back_rounded)),
+        findsOneWidget);
+    await tester.tap(thisWeek);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 4);
+    expect(thisWeek, findsNothing);
+
+    // Behind it: the button points forward.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: thisWeek, matching: find.byIcon(Icons.arrow_forward_rounded)),
+        findsOneWidget);
+    await tester.tap(thisWeek);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 4);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('arrow keys still work after clicking an arrow button',
+      (tester) async {
+    await tester.pumpWidget(_app(_aroundToday()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('weekCardPrevious')));
+    await tester.pumpAndSettle();
+    expect(_page(tester), 3);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(_page(tester), 4);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
