@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:homiletics/l10n/l10n.dart';
 
+import 'package:homiletics/common/arrow_key_paging.dart';
 import 'package:homiletics/common/homiletic_progress.dart';
 import 'package:homiletics/common/start_passage_item_flow.dart';
 import 'package:homiletics/common/study_data_builder.dart';
@@ -9,6 +10,7 @@ import 'package:homiletics/theme/app_theme.dart';
 import 'package:homiletics/theme/home_widgets.dart';
 import 'package:homiletics/theme/widgets.dart';
 import 'package:homiletics/utils/study_launch_uri.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:homiletics/classes/language.dart';
@@ -60,6 +62,21 @@ class _CurrentLessonState extends State<CurrentLesson> {
     _filteredSchedules = widget.schedules;
     _currentPage = _getInitialPage();
     _pageController = PageController(initialPage: _currentPage);
+    ArrowKeyPaging.register(_onArrowKey);
+  }
+
+  /// ← and → flip the cards while nothing in particular has focus (or the
+  /// focus is on the cards themselves) and Home is the page on top.
+  /// Otherwise they move focus as usual, and in a text field the cursor.
+  bool _onArrowKey(TraversalDirection direction) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+    final FocusNode? focus = FocusManager.instance.primaryFocus;
+    final bool focusIsFree = focus == null ||
+        focus is FocusScopeNode ||
+        focus.context?.findAncestorStateOfType<_CurrentLessonState>() == this;
+    if (!focusIsFree) return false;
+    _goToPage(direction == TraversalDirection.left ? -1 : 1);
+    return true;
   }
 
   @override
@@ -77,6 +94,7 @@ class _CurrentLessonState extends State<CurrentLesson> {
   /// until this build finishes, so it's disposed after the frame.
   void _replacePageController() {
     final PageController old = _pageController;
+    _pendingPage = null;
     _currentPage = _getInitialPage();
     _pageController = PageController(initialPage: _currentPage);
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -192,6 +210,120 @@ class _CurrentLessonState extends State<CurrentLesson> {
     _filterSchedules(value == _allStudies ? null : value);
   }
 
+  /// Desktops get previous/next arrows by the page dots: a mouse can't
+  /// swipe, and dragging a card isn't something people think to try.
+  static bool get _showPageArrows => switch (defaultTargetPlatform) {
+        TargetPlatform.windows ||
+        TargetPlatform.linux ||
+        TargetPlatform.macOS =>
+          true,
+        _ => false,
+      };
+
+  /// Where a page animation that's still running is headed, so a second
+  /// press of → before it lands moves on from there.
+  int? _pendingPage;
+
+  void _goToPage(int delta) =>
+      _showPage((_pendingPage ?? _currentPage) + delta);
+
+  /// Animates to [page], or jumps there when it's far away (sliding past
+  /// dozens of cards is just a blur).
+  void _showPage(int page) {
+    if (!_pageController.hasClients) return;
+    final int target = page.clamp(0, _filteredSchedules.length - 1);
+    final int from = _pendingPage ?? _currentPage;
+    if (target == from) return;
+    if ((target - from).abs() > 3) {
+      _pendingPage = null;
+      _pageController.jumpToPage(target);
+      return;
+    }
+    _pendingPage = target;
+    _pageController
+        .animateToPage(target,
+            duration: const Duration(milliseconds: 280), curve: Curves.easeOut)
+        .whenComplete(() {
+      if (_pendingPage == target) _pendingPage = null;
+    });
+  }
+
+  /// The dots, with previous/next arrows on desktops and, once you've
+  /// moved off the current week, a button back to it.
+  Widget _pageIndicator(BuildContext context, AppLocalizations l) {
+    final int count = _filteredSchedules.length;
+    if (count <= 1) return const SizedBox.shrink();
+    final MaterialLocalizations ml = MaterialLocalizations.of(context);
+    final int week = _currentWeekIndex;
+    final bool offWeek = week >= 0 && _currentPage != week;
+    final bool weekIsAhead = week > _currentPage;
+    const VisualDensity compact = VisualDensity.compact;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _pageGutter),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            const Spacer(),
+            if (_showPageArrows)
+              IconButton(
+                key: const ValueKey('weekCardPrevious'),
+                visualDensity: compact,
+                tooltip: ml.previousPageTooltip,
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: _currentPage > 0 ? () => _goToPage(-1) : null,
+              ),
+            PageDots(count: count, index: _currentPage),
+            if (_showPageArrows)
+              IconButton(
+                key: const ValueKey('weekCardNext'),
+                visualDensity: compact,
+                tooltip: ml.nextPageTooltip,
+                icon: const Icon(Icons.chevron_right_rounded),
+                onPressed:
+                    _currentPage < count - 1 ? () => _goToPage(1) : null,
+              ),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: offWeek
+                    ? TextButton(
+                        key: const ValueKey('weekCardThisWeek'),
+                        style: TextButton.styleFrom(
+                          visualDensity: compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () => _showPage(week),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!weekIsAhead) ...[
+                              const Icon(Icons.arrow_back_rounded, size: 16),
+                              const SizedBox(width: 4),
+                            ],
+                            Flexible(
+                              child: Text(l.homeThisWeek,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                            ),
+                            if (weekIsAhead) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.arrow_forward_rounded,
+                                  size: 16),
+                            ],
+                          ],
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_filteredSchedules.isEmpty) return const SizedBox.shrink();
@@ -241,30 +373,38 @@ class _CurrentLessonState extends State<CurrentLesson> {
                 ),
               ),
               Positioned.fill(
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: _filteredSchedules.length,
-                  onPageChanged: (index) =>
-                      setState(() => _currentPage = index),
-                  itemBuilder: (context, index) {
-                    final PassageSchedule schedule = _filteredSchedules[index];
-                    return Padding(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: _pageGutter),
-                      child: _WeekCard(
-                        schedule: schedule,
-                        overline: _overlineFor(l, index),
-                        pillMaxWidth: pillMaxWidth,
-                        filter: pill(schedule),
-                      ),
-                    );
-                  },
+                // Flutter's default scroll behavior ignores mouse drags, so
+                // on a desktop without a trackpad the cards couldn't be
+                // swiped at all. Let every pointer drag them.
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context)
+                      .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                  child: PageView.builder(
+                    controller: _pageController,
+                    itemCount: _filteredSchedules.length,
+                    onPageChanged: (index) =>
+                        setState(() => _currentPage = index),
+                    itemBuilder: (context, index) {
+                      final PassageSchedule schedule =
+                          _filteredSchedules[index];
+                      return Padding(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: _pageGutter),
+                        child: _WeekCard(
+                          schedule: schedule,
+                          overline: _overlineFor(l, index),
+                          pillMaxWidth: pillMaxWidth,
+                          filter: pill(schedule),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          PageDots(count: _filteredSchedules.length, index: _currentPage),
+          const SizedBox(height: 4),
+          _pageIndicator(context, l),
         ],
       );
     });
@@ -272,6 +412,7 @@ class _CurrentLessonState extends State<CurrentLesson> {
 
   @override
   void dispose() {
+    ArrowKeyPaging.unregister(_onArrowKey);
     _pageController.dispose();
     super.dispose();
   }

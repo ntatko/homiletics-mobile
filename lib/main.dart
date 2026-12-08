@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:homiletics/common/arrow_key_paging.dart';
 import 'package:homiletics/common/fold_posture.dart';
 import 'package:homiletics/theme/app_theme.dart';
 import 'package:homiletics/classes/language.dart';
@@ -134,7 +135,9 @@ class MyApp extends StatelessWidget {
         darkTheme: _buildTheme(Brightness.dark),
         themeMode: themeMode,
         // Reports the iPhone Duo's fold like Android's (see HingeFeatures).
-        builder: (context, child) => HingeFeatures(child: child!),
+        // Lets Home's passage cards take the ← and → keys.
+        builder: (context, child) =>
+            ArrowKeyPaging.wrap(HingeFeatures(child: child!)),
         home: home,
       ),
     );
