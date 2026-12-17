@@ -1293,6 +1293,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sharePreparingPdf => '正在准备 PDF…';
 
   @override
+  String get shareText => '以文字分享';
+
+  @override
+  String get shareTextSubtitle => '用于 Slack、电子邮件或消息，不含链接或图片';
+
+  @override
+  String get shareTextShareFailed => '无法分享文字。';
+
+  @override
   String get shareCopyText => '复制为文字';
 
   @override
@@ -2961,6 +2970,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get sharePreparingPdf => '正在准备 PDF…';
+
+  @override
+  String get shareText => '以文字分享';
+
+  @override
+  String get shareTextSubtitle => '用于 Slack、电子邮件或消息，不含链接或图片';
+
+  @override
+  String get shareTextShareFailed => '无法分享文字。';
 
   @override
   String get shareCopyText => '复制为文字';
@@ -4632,6 +4650,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sharePreparingPdf => '正在準備 PDF…';
+
+  @override
+  String get shareText => '以文字分享';
+
+  @override
+  String get shareTextSubtitle => '用於 Slack、電子郵件或訊息，不含連結或圖片';
+
+  @override
+  String get shareTextShareFailed => '無法分享文字。';
 
   @override
   String get shareCopyText => '複製為文字';

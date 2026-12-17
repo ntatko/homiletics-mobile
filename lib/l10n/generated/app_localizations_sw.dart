@@ -1357,6 +1357,16 @@ class AppLocalizationsSw extends AppLocalizations {
   String get sharePreparingPdf => 'Inaandaa PDF yako…';
 
   @override
+  String get shareText => 'Shiriki kama maandishi';
+
+  @override
+  String get shareTextSubtitle =>
+      'Kwa Slack, barua pepe au ujumbe, bila kiungo wala picha';
+
+  @override
+  String get shareTextShareFailed => 'Imeshindikana kushiriki maandishi.';
+
+  @override
   String get shareCopyText => 'Nakili kama maandishi';
 
   @override
