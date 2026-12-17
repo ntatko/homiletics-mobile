@@ -1354,6 +1354,9 @@ class AppLocalizationsSw extends AppLocalizations {
   String get shareSharePdf => 'Shiriki PDF';
 
   @override
+  String get sharePreparingPdf => 'Inaandaa PDF yako…';
+
+  @override
   String get shareCopyText => 'Nakili kama maandishi';
 
   @override

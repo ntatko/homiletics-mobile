@@ -1851,6 +1851,10 @@
   "@shareSharePdf": {
     "description": "Share-sheet option: share the study as a PDF document."
   },
+  "sharePreparingPdf": "Preparing your PDF…",
+  "@sharePreparingPdf": {
+    "description": "Shown with a spinner while the PDF is built, before the print dialog or share sheet opens."
+  },
   "shareCopyText": "Copy as text",
   "@shareCopyText": {
     "description": "Share-sheet option: copy the study to the clipboard as plain text."

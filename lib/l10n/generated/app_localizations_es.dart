@@ -1357,6 +1357,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shareSharePdf => 'Compartir PDF';
 
   @override
+  String get sharePreparingPdf => 'Preparando tu PDF…';
+
+  @override
   String get shareCopyText => 'Copiar como texto';
 
   @override

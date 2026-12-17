@@ -2380,6 +2380,12 @@ abstract class AppLocalizations {
   /// **'Share PDF'**
   String get shareSharePdf;
 
+  /// Shown with a spinner while the PDF is built, before the print dialog or share sheet opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing your PDF…'**
+  String get sharePreparingPdf;
+
   /// Share-sheet option: copy the study to the clipboard as plain text.
   ///
   /// In en, this message translates to:

@@ -830,6 +830,7 @@
   "shareLinkCopied": "链接已复制",
   "shareShowQr": "显示二维码",
   "shareSharePdf": "分享 PDF",
+  "sharePreparingPdf": "正在准备 PDF…",
   "shareCopyText": "复制为文字",
   "shareCopyTextSubtitle": "用于粘贴到帖子或评论中",
   "shareTextCopied": "文字已复制",
