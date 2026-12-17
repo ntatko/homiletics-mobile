@@ -14,10 +14,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// The ways to share a study, in one bottom sheet: printed, as a PDF, as a
-/// link (system share sheet, which includes AirDrop on Apple devices),
-/// copied to the clipboard, as a QR code for another phone to scan, or as
-/// text or square images for social media.
+/// The ways to share a study, in one bottom sheet: printed, as a PDF, as
+/// plain text (shared or copied), as a link (system share sheet, which
+/// includes AirDrop on Apple devices), copied to the clipboard, as a QR
+/// code for another phone to scan, or as square images for social media.
 ///
 /// Print and Share PDF come first, and the sheet grows to fit every row
 /// (scrolling only past the screen's height), so they are never hidden
@@ -60,6 +60,9 @@ Future<void> showStudyShareSheet(
               Future<void> Function(Rect? origin) action) =>
           Builder(builder: (rowContext) {
             return ListTile(
+              // Compact rows keep all nine options on a 320×568 phone
+              // without scrolling; rows stay 48dp, the minimum tap size.
+              visualDensity: VisualDensity.compact,
               leading: Icon(icon, color: c.accent),
               title: Text(label, style: AppText.body.copyWith(color: c.ink)),
               subtitle: subtitle == null
@@ -87,7 +90,19 @@ Future<void> showStudyShareSheet(
                   Icons.print_outlined, l.commonPrint, null, (_) => onPrint()),
               option(Icons.picture_as_pdf_outlined, l.shareSharePdf, null,
                   (origin) => onSharePdf(popoverAnchor(context, origin))),
-              Divider(color: c.line, height: 17, indent: 16, endIndent: 16),
+              Divider(color: c.line, height: 1, indent: 16, endIndent: 16),
+              // Plain text comes before the link: shared to Slack, a link is
+              // an unreadable URL and images get cropped, but text arrives
+              // as an ordinary message (#81, #82).
+              option(
+                  Icons.notes_rounded,
+                  l.shareText,
+                  l.shareTextSubtitle,
+                  (origin) => shareStudyText(context, buildText(l), title,
+                      origin: origin)),
+              option(Icons.content_copy_rounded, l.shareCopyText, null,
+                  (_) => copyStudyText(context, buildText(l))),
+              Divider(color: c.line, height: 1, indent: 16, endIndent: 16),
               option(
                   Icons.link_rounded,
                   l.shareLink,
@@ -98,12 +113,7 @@ Future<void> showStudyShareSheet(
                   (_) => copyStudyLink(context, buildLink())),
               option(Icons.qr_code_2_rounded, l.shareShowQr, null,
                   (_) => showStudyQrCode(context, buildLink(), title)),
-              Divider(color: c.line, height: 17, indent: 16, endIndent: 16),
-              option(
-                  Icons.notes_rounded,
-                  l.shareCopyText,
-                  l.shareCopyTextSubtitle,
-                  (_) => copyStudyText(context, buildText(l))),
+              Divider(color: c.line, height: 1, indent: 16, endIndent: 16),
               option(
                   Icons.image_outlined,
                   l.shareImages,
@@ -372,6 +382,24 @@ class _QrSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Opens the system share sheet with the study as plain text, so apps like
+/// Slack, Mail and Messages receive the study itself rather than a link.
+/// [origin] anchors the popover on iPad / Mac.
+Future<void> shareStudyText(BuildContext context, String text, String title,
+    {Rect? origin}) async {
+  final Rect anchor = popoverAnchor(context, origin);
+  try {
+    await SharePlus.instance.share(ShareParams(
+      text: text,
+      subject: title.trim().isEmpty ? null : title.trim(),
+      sharePositionOrigin: anchor,
+    ));
+  } catch (error) {
+    sendError(error, 'Share study text');
+    if (context.mounted) _snack(context, context.l10n.shareTextShareFailed);
   }
 }
 
