@@ -14,13 +14,22 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:homiletics/classes/language.dart';
+import 'package:homiletics/classes/preferences.dart';
 import 'package:homiletics/classes/passage_schedule.dart';
 import 'package:loggy/loggy.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Horizontal padding around each week card; Home lays this section out
-/// edge to edge so swiping shows a gap between cards.
+/// Horizontal padding around the dots row; Home lays this section out edge
+/// to edge.
 const double _pageGutter = 20;
+
+/// Each week card takes this share of the width, so the edges of the weeks
+/// before and after peek in at the sides: the cue that the cards slide.
+/// People have long missed that the next lesson is one swipe away.
+const double _viewportFraction = 0.88;
+
+/// Space between neighbouring cards.
+const double _cardGap = 12;
 const double _cardPaddingH = 20;
 const double _cardPaddingV = 18;
 
@@ -61,8 +70,40 @@ class _CurrentLessonState extends State<CurrentLesson> {
     super.initState();
     _filteredSchedules = widget.schedules;
     _currentPage = _getInitialPage();
-    _pageController = PageController(initialPage: _currentPage);
+    _pageController = _newPageController();
     ArrowKeyPaging.register(_onArrowKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeNudge());
+  }
+
+  PageController _newPageController() => PageController(
+      initialPage: _currentPage, viewportFraction: _viewportFraction);
+
+  /// Whether the cards have been nudged since the app started.
+  static bool _nudgedThisSession = false;
+
+  /// Slides the cards part way toward the next week and back, once per
+  /// launch, until the user has moved them themselves: a peek at the
+  /// neighbour alone wasn't enough for everyone to find the swipe.
+  Future<void> _maybeNudge() async {
+    if (_nudgedThisSession || !Preferences.shouldNudgeWeekCards) return;
+    if (_filteredSchedules.length < 2) return;
+    _nudgedThisSession = true;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted || !_pageController.hasClients) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
+    final ScrollPosition position = _pageController.position;
+    // Leave the cards alone if they're already being dragged.
+    if (position.isScrollingNotifier.value) return;
+    final bool towardNext = _currentPage < _filteredSchedules.length - 1;
+    final double start = position.pixels;
+    final double shift =
+        position.viewportDimension * 0.2 * (towardNext ? 1 : -1);
+    await position.animateTo(start + shift,
+        duration: const Duration(milliseconds: 380), curve: Curves.easeOut);
+    if (!mounted || !_pageController.hasClients) return;
+    await position.animateTo(start,
+        duration: const Duration(milliseconds: 460),
+        curve: Curves.easeInOutCubic);
   }
 
   /// ← and → flip the cards while nothing in particular has focus (or the
@@ -96,7 +137,7 @@ class _CurrentLessonState extends State<CurrentLesson> {
     final PageController old = _pageController;
     _pendingPage = null;
     _currentPage = _getInitialPage();
-    _pageController = PageController(initialPage: _currentPage);
+    _pageController = _newPageController();
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
@@ -289,13 +330,11 @@ class _CurrentLessonState extends State<CurrentLesson> {
                             ],
                             Flexible(
                               child: Text(l.homeThisWeek,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
                             ),
                             if (weekIsAhead) ...[
                               const SizedBox(width: 4),
-                              const Icon(Icons.arrow_forward_rounded,
-                                  size: 16),
+                              const Icon(Icons.arrow_forward_rounded, size: 16),
                             ],
                           ],
                         ),
@@ -325,8 +364,12 @@ class _CurrentLessonState extends State<CurrentLesson> {
     final AppLocalizations l = context.l10n;
 
     return LayoutBuilder(builder: (context, constraints) {
+      // Each page is a fraction of the width; the card sits inside it with
+      // half the gap on either side.
+      final double cardInset =
+          constraints.maxWidth * (1 - _viewportFraction) / 2 + _cardGap / 2;
       final double inner =
-          constraints.maxWidth - 2 * _pageGutter - 2 * _cardPaddingH;
+          constraints.maxWidth - 2 * cardInset - 2 * _cardPaddingH;
       final double pillMaxWidth = _pillMaxWidth(inner);
       Widget pill(PassageSchedule schedule) => _StudyFilterPill(
             label: _filterLabel(l),
@@ -352,8 +395,7 @@ class _CurrentLessonState extends State<CurrentLesson> {
                     child: Opacity(
                       opacity: 0,
                       child: Padding(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: _pageGutter),
+                        padding: EdgeInsets.symmetric(horizontal: cardInset),
                         child: _WeekCard(
                           schedule: tallest,
                           overline: l.homeThisWeek,
@@ -376,14 +418,16 @@ class _CurrentLessonState extends State<CurrentLesson> {
                   child: PageView.builder(
                     controller: _pageController,
                     itemCount: _filteredSchedules.length,
-                    onPageChanged: (index) =>
-                        setState(() => _currentPage = index),
+                    onPageChanged: (index) {
+                      Preferences.markWeekCardsMoved();
+                      setState(() => _currentPage = index);
+                    },
                     itemBuilder: (context, index) {
                       final PassageSchedule schedule =
                           _filteredSchedules[index];
                       return Padding(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: _pageGutter),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: _cardGap / 2),
                         child: _WeekCard(
                           schedule: schedule,
                           overline: _overlineFor(l, index),
