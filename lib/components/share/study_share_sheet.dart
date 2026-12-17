@@ -14,21 +14,26 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// The ways to share a study, in one bottom sheet: as a link (system share
-/// sheet, which includes AirDrop on Apple devices), copied to the
-/// clipboard, as a QR code for another phone to scan, as text or square
-/// images for social media, as a PDF, or printed.
+/// The ways to share a study, in one bottom sheet: printed, as a PDF, as a
+/// link (system share sheet, which includes AirDrop on Apple devices),
+/// copied to the clipboard, as a QR code for another phone to scan, or as
+/// text or square images for social media.
+///
+/// Print and Share PDF come first, and the sheet grows to fit every row
+/// (scrolling only past the screen's height), so they are never hidden
+/// below the fold on a small phone or with large text (issue #98).
 ///
 /// [buildLink] is called when an option needs the link, so it reflects the
 /// study as it is then. [title] (e.g. the passage) heads the QR sheet and
-/// is the share subject.
+/// is the share subject. [onSharePdf] gets the tapped row, where an iPad /
+/// Mac share popover points.
 Future<void> showStudyShareSheet(
   BuildContext context, {
   required String Function() buildLink,
   required String title,
   required String Function(AppLocalizations l) buildText,
   required Future<HandoutImages> Function() buildImages,
-  required Future<void> Function() onSharePdf,
+  required Future<void> Function(Rect anchor) onSharePdf,
   required Future<void> Function() onPrint,
 }) {
   final AppLocalizations l = context.l10n;
@@ -45,6 +50,9 @@ Future<void> showStudyShareSheet(
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // Without this the sheet stops at 9/16 of the screen, which on a small
+    // phone hid the last rows behind a scroll nobody noticed.
+    isScrollControlled: true,
     useSafeArea: true,
     builder: (sheetContext) {
       final AppColors c = AppColors.of(sheetContext);
@@ -76,6 +84,11 @@ Future<void> showStudyShareSheet(
                     style: AppText.title.copyWith(color: c.ink)),
               ),
               option(
+                  Icons.print_outlined, l.commonPrint, null, (_) => onPrint()),
+              option(Icons.picture_as_pdf_outlined, l.shareSharePdf, null,
+                  (origin) => onSharePdf(popoverAnchor(context, origin))),
+              Divider(color: c.line, height: 17, indent: 16, endIndent: 16),
+              option(
                   Icons.link_rounded,
                   l.shareLink,
                   l.shareLinkSubtitle,
@@ -97,10 +110,6 @@ Future<void> showStudyShareSheet(
                   l.shareImagesSubtitle,
                   (origin) =>
                       shareStudyImages(context, buildImages, origin: origin)),
-              option(Icons.picture_as_pdf_outlined, l.shareSharePdf, null,
-                  (_) => onSharePdf()),
-              option(
-                  Icons.print_outlined, l.commonPrint, null, (_) => onPrint()),
             ],
           ),
         ),
@@ -113,6 +122,93 @@ Rect? _globalRect(BuildContext context) {
   final RenderObject? box = context.findRenderObject();
   if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return null;
   return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// Where an iPad / Mac share popover points: [origin] (the tapped row), or
+/// else the middle of the screen. Never left to a plugin's default, which
+/// for the PDF share is the screen's top-left corner.
+Rect popoverAnchor(BuildContext context, Rect? origin) {
+  if (origin != null) return origin;
+  final Size screen = MediaQuery.sizeOf(context);
+  return Rect.fromCenter(
+      center: Offset(screen.width / 2, screen.height / 2),
+      width: 1,
+      height: 1);
+}
+
+/// Prints or shares a study's PDF and says how it went.
+///
+/// [action] builds the PDF, calls `onReady` once it's built (just before
+/// the system dialog opens), and returns whether the user went through
+/// with it. A "Preparing your PDF…" overlay covers the screen until then,
+/// so a slow build doesn't look like a tap that did nothing. [success]
+/// shows only when [action] returns true: a cancelled dialog says nothing.
+Future<void> runPdfAction(
+  BuildContext context, {
+  required Future<bool> Function(VoidCallback onReady) action,
+  required String success,
+  required String failure,
+  required String errorIdentifier,
+}) async {
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  final String okLabel = context.l10n.commonOk;
+  final VoidCallback hideProgress = _showPdfProgress(context);
+  void show(String text) => messenger.showSnackBar(SnackBar(
+        content: Text(text),
+        action: SnackBarAction(onPressed: () {}, label: okLabel),
+      ));
+  try {
+    final bool done = await action(hideProgress);
+    hideProgress();
+    if (done) show(success);
+  } catch (error) {
+    hideProgress();
+    sendError(error, errorIdentifier);
+    show(failure);
+  }
+}
+
+/// Covers the screen with a spinner and "Preparing your PDF…". Returns the
+/// function that takes it away (safe to call more than once).
+VoidCallback _showPdfProgress(BuildContext context) {
+  final OverlayState? overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return () {};
+  final String label = context.l10n.sharePreparingPdf;
+  final OverlayEntry entry = OverlayEntry(builder: (overlayContext) {
+    final AppColors c = AppColors.of(overlayContext);
+    return Stack(
+      children: [
+        const ModalBarrier(dismissible: false, color: Colors.black38),
+        Center(
+          child: Card(
+            color: c.surface,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.5, color: c.accent),
+                  ),
+                  const SizedBox(width: 16),
+                  Text(label, style: AppText.body.copyWith(color: c.ink)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  });
+  overlay.insert(entry);
+  bool removed = false;
+  return () {
+    if (removed) return;
+    removed = true;
+    entry.remove();
+  };
 }
 
 /// Asks before sharing a link long enough that some apps may cut it off.
@@ -153,12 +249,7 @@ void _snack(BuildContext context, String text) {
 Future<void> shareStudyLink(BuildContext context, String link, String title,
     {Rect? origin}) async {
   if (!await _confirmLongLink(context, link) || !context.mounted) return;
-  final Size screen = MediaQuery.sizeOf(context);
-  final Rect anchor = origin ??
-      Rect.fromCenter(
-          center: Offset(screen.width / 2, screen.height / 2),
-          width: 1,
-          height: 1);
+  final Rect anchor = popoverAnchor(context, origin);
   try {
     await SharePlus.instance.share(ShareParams(
       uri: Uri.parse(link),
@@ -302,12 +393,7 @@ Future<void> shareStudyImages(
     BuildContext context, Future<HandoutImages> Function() buildImages,
     {Rect? origin}) async {
   final AppLocalizations l = context.l10n;
-  final Size screen = MediaQuery.sizeOf(context);
-  final Rect anchor = origin ??
-      Rect.fromCenter(
-          center: Offset(screen.width / 2, screen.height / 2),
-          width: 1,
-          height: 1);
+  final Rect anchor = popoverAnchor(context, origin);
   try {
     final HandoutImages images = await buildImages();
     final List<String> names = images.fileNames;

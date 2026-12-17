@@ -417,44 +417,21 @@ class _HomileticState extends State<HomileticEditor> {
     }
   }
 
-  Future<void> _runPdfAction(Future<void> Function() action, String success,
-      String failure, String errorIdentifier) async {
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final String okLabel = context.l10n.commonOk;
-    try {
-      await action();
-      messenger.showSnackBar(SnackBar(
-        content: Text(success),
-        action: SnackBarAction(
-          onPressed: () {},
-          label: okLabel,
-        ),
-      ));
-    } catch (error) {
-      sendError(error, errorIdentifier);
-      messenger.showSnackBar(SnackBar(
-        content: Text(failure),
-        action: SnackBarAction(
-          onPressed: () {},
-          label: okLabel,
-        ),
-      ));
-    }
-  }
+  Future<void> _sharePdf(Rect anchor) => runPdfAction(context,
+      action: (onReady) => shareHomiletic(
+          _thisHomiletic, _summaries, _divisions, _applications,
+          bounds: anchor, onReady: onReady),
+      success: context.l10n.homileticPdfShared,
+      failure: context.l10n.homileticPdfShareFailed,
+      errorIdentifier: "Share PDF");
 
-  Future<void> _sharePdf() => _runPdfAction(
-      () =>
-          shareHomiletic(_thisHomiletic, _summaries, _divisions, _applications),
-      context.l10n.homileticPdfShared,
-      context.l10n.homileticPdfShareFailed,
-      "Share PDF");
-
-  Future<void> _print() => _runPdfAction(
-      () =>
-          printHomiletic(_thisHomiletic, _summaries, _divisions, _applications),
-      context.l10n.homileticPdfPrinted,
-      context.l10n.homileticPdfPrintFailed,
-      "PDF print");
+  Future<void> _print() => runPdfAction(context,
+      action: (onReady) => printHomiletic(
+          _thisHomiletic, _summaries, _divisions, _applications,
+          onReady: onReady),
+      success: context.l10n.homileticPdfPrinted,
+      failure: context.l10n.homileticPdfPrintFailed,
+      errorIdentifier: "PDF print");
 
   String _buildLink() => ShareLink.encodeHomiletic(
         _thisHomiletic,

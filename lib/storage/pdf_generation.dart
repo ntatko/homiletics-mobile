@@ -1,4 +1,4 @@
-import 'dart:ui' show Brightness, Locale, PlatformDispatcher;
+import 'dart:ui' show Brightness, Locale, PlatformDispatcher, Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -1292,61 +1292,100 @@ PdfPageFormat _regionalPaper() {
       : PdfPageFormat.a4;
 }
 
-/// Opens the print dialog for the document [build] lays out.
+/// Opens the print dialog for the document [build] lays out. Returns
+/// whether the document was printed (or saved as a PDF): false when the
+/// user cancelled. [onReady] is called just before the dialog opens.
 ///
-/// Elsewhere the document is laid out for the paper the user picks in the
-/// dialog (Letter, A4, ...). Not on macOS: there the printing plugin
-/// blocks the main thread until Dart hands it the re-laid-out document,
-/// and Flutter runs Dart on that same thread, so the dialog hung forever.
-/// There it's laid out once for the region's paper, before the dialog.
-Future<void> _layoutPdf(
-    String name, Future<Uint8List> Function(PdfPageFormat format) build) {
-  final bool macOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+/// On Android, Windows and Linux the document is laid out for the paper
+/// the user picks in the dialog (Letter, A4, ...). Not on iOS or macOS:
+/// there the printing plugin blocks the main thread until Dart hands it
+/// the re-laid-out document, and Flutter runs Dart on that same thread
+/// (always on iOS since Flutter 3.29), so the dialog hung forever (issue
+/// #98). There it's laid out once for the region's paper, before the
+/// dialog.
+Future<bool> _layoutPdf(
+    String name, Future<Uint8List> Function(PdfPageFormat format) build,
+    {VoidCallback? onReady}) async {
+  final bool apple = !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+  if (apple) {
+    final PdfPageFormat paper = _regionalPaper();
+    final Uint8List bytes = await build(paper);
+    onReady?.call();
+    return Printing.layoutPdf(
+      name: name,
+      format: paper,
+      dynamicLayout: false,
+      onLayout: (_) async => bytes,
+    );
+  }
+  onReady?.call();
   return Printing.layoutPdf(
     name: name,
-    format: macOS ? _regionalPaper() : PdfPageFormat.standard,
-    dynamicLayout: !macOS,
+    format: PdfPageFormat.standard,
     onLayout: build,
   );
 }
 
-Future<void> printHomiletic(Homiletic homiletic, List<ContentSummary> summaries,
-    List<Division> divisions, List<Application> applications) async {
+/// Prints the homiletic. Returns false if the user cancelled. [onReady]
+/// is called just before the print dialog opens.
+Future<bool> printHomiletic(Homiletic homiletic, List<ContentSummary> summaries,
+    List<Division> divisions, List<Application> applications,
+    {VoidCallback? onReady}) async {
   final (AppLocalizations l, Locale locale) = _appStrings();
   final HomileticPdfFonts fonts = await _fontsFor(
       homileticPdfTexts(homiletic, summaries, divisions, applications, l),
       locale);
-  await _layoutPdf(
+  return _layoutPdf(
     _fileName(homiletic),
     (PdfPageFormat format) => buildHomileticsDocument(
             homiletic, summaries, divisions, applications,
             fonts: fonts, format: format, strings: l)
         .save(),
+    onReady: onReady,
   );
 }
 
-Future<void> shareHomiletic(Homiletic homiletic, List<ContentSummary> summaries,
-    List<Division> divisions, List<Application> applications) async {
+/// Opens the system share sheet with the homiletic as a PDF. [bounds]
+/// anchors the popover on iPad / Mac; [onReady] is called just before the
+/// sheet opens. Returns false if the user cancelled (where the platform
+/// says).
+Future<bool> shareHomiletic(Homiletic homiletic, List<ContentSummary> summaries,
+    List<Division> divisions, List<Application> applications,
+    {Rect? bounds, VoidCallback? onReady}) async {
   final pw.Document pdf =
       await createHomileticsPdf(homiletic, summaries, divisions, applications);
-  await Printing.sharePdf(
-      bytes: await pdf.save(), filename: _fileName(homiletic));
+  final Uint8List bytes = await pdf.save();
+  onReady?.call();
+  return Printing.sharePdf(
+      bytes: bytes, filename: _fileName(homiletic), bounds: bounds);
 }
 
-Future<void> printWordStudy(WordStudy study) async {
+/// Prints the word study. Returns false if the user cancelled. [onReady]
+/// is called just before the print dialog opens.
+Future<bool> printWordStudy(WordStudy study, {VoidCallback? onReady}) async {
   final (AppLocalizations l, Locale locale) = _appStrings();
   final HomileticPdfFonts fonts =
       await _fontsFor(wordStudyPdfTexts(study, l), locale);
-  await _layoutPdf(
+  return _layoutPdf(
     _wordStudyFileName(study),
     (PdfPageFormat format) =>
         buildWordStudyDocument(study, fonts: fonts, format: format, strings: l)
             .save(),
+    onReady: onReady,
   );
 }
 
-Future<void> shareWordStudy(WordStudy study) async {
+/// Opens the system share sheet with the word study as a PDF. [bounds]
+/// anchors the popover on iPad / Mac; [onReady] is called just before the
+/// sheet opens. Returns false if the user cancelled (where the platform
+/// says).
+Future<bool> shareWordStudy(WordStudy study,
+    {Rect? bounds, VoidCallback? onReady}) async {
   final pw.Document pdf = await createWordStudyPdf(study);
-  await Printing.sharePdf(
-      bytes: await pdf.save(), filename: _wordStudyFileName(study));
+  final Uint8List bytes = await pdf.save();
+  onReady?.call();
+  return Printing.sharePdf(
+      bytes: bytes, filename: _wordStudyFileName(study), bounds: bounds);
 }

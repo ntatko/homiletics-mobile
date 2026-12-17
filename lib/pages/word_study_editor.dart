@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:homiletics/classes/word_study.dart';
 import 'package:homiletics/classes/preferences.dart';
-import 'package:homiletics/common/report_error.dart';
 import 'package:homiletics/common/study_data_builder.dart';
 import 'package:homiletics/components/editor/passage_split_scaffold.dart';
 import 'package:homiletics/components/help_menu.dart';
@@ -115,39 +114,18 @@ class _WordStudyEditorState extends State<WordStudyEditor> {
         _applicationController,
       ].every((c) => c.text.trim().isNotEmpty);
 
-  Future<void> _runPdfAction(
-      Future<void> Function() action,
-      String Function(AppLocalizations) success,
-      String Function(AppLocalizations) failure,
-      String errorIdentifier) async {
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final AppLocalizations l = context.l10n;
-    try {
-      await action();
-      messenger.showSnackBar(SnackBar(
-        content: Text(success(l)),
-        action: SnackBarAction(onPressed: () {}, label: l.commonOk),
-      ));
-    } catch (error) {
-      sendError(error, errorIdentifier);
-      messenger.showSnackBar(SnackBar(
-        content: Text(failure(l)),
-        action: SnackBarAction(onPressed: () {}, label: l.commonOk),
-      ));
-    }
-  }
+  Future<void> _sharePdf(Rect anchor) => runPdfAction(context,
+      action: (onReady) =>
+          shareWordStudy(_thisStudy, bounds: anchor, onReady: onReady),
+      success: context.l10n.wordStudyPdfShared,
+      failure: context.l10n.wordStudyPdfShareFailed,
+      errorIdentifier: "Share word study PDF");
 
-  Future<void> _sharePdf() => _runPdfAction(
-      () => shareWordStudy(_thisStudy),
-      (l) => l.wordStudyPdfShared,
-      (l) => l.wordStudyPdfShareFailed,
-      "Share word study PDF");
-
-  Future<void> _print() => _runPdfAction(
-      () => printWordStudy(_thisStudy),
-      (l) => l.wordStudyPdfPrinted,
-      (l) => l.wordStudyPdfPrintFailed,
-      "Print word study PDF");
+  Future<void> _print() => runPdfAction(context,
+      action: (onReady) => printWordStudy(_thisStudy, onReady: onReady),
+      success: context.l10n.wordStudyPdfPrinted,
+      failure: context.l10n.wordStudyPdfPrintFailed,
+      errorIdentifier: "Print word study PDF");
 
   Future<void> _openShareSheet() {
     final AppLocalizations l = context.l10n;
