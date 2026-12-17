@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:homiletics/classes/language.dart';
 import 'package:homiletics/classes/passage_schedule.dart';
+import 'package:homiletics/classes/preferences.dart';
 import 'package:homiletics/common/arrow_key_paging.dart';
 import 'package:homiletics/components/current_lesson.dart';
 import 'package:homiletics/l10n/generated/app_localizations.dart';
@@ -67,7 +68,11 @@ void main() {
       'homiletics_current_lesson_test',
     );
     Hive.init(dir.path);
+    await Preferences.init();
   });
+
+  // Only the nudge test wants the first-run nudge.
+  setUp(Preferences.markWeekCardsMoved);
 
   testWidgets('desktop shows arrows that page through the weeks', (
     tester,
@@ -203,4 +208,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(_page(tester), 4);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  // People have long missed that the cards slide to other weeks.
+  testWidgets('the next and previous weeks peek in at the sides',
+      (tester) async {
+    await tester.pumpWidget(_app(_aroundToday()));
+    await tester.pumpAndSettle();
+    final double width =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(find.text('Romans 5'), findsOneWidget);
+    expect(tester.getRect(find.text('Romans 6')).left, lessThan(width));
+    expect(tester.getRect(find.text('Romans 4')).right, greaterThan(0));
+  });
+
+  // Runs last: the nudge happens at most once per launch.
+  testWidgets('nudges the cards until they have been moved once',
+      (tester) async {
+    await tester.runAsync(() => Hive.box('user').delete('hasMovedWeekCards'));
+    expect(Preferences.shouldNudgeWeekCards, isTrue);
+
+    await tester.pumpWidget(_app(_aroundToday()));
+    await tester.pump();
+    double page() =>
+        tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+    expect(page(), 4);
+
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 380));
+    expect(page(), greaterThan(4.1), reason: 'slid toward next week');
+
+    await tester.pumpAndSettle();
+    expect(page(), 4, reason: 'and back');
+    expect(Preferences.shouldNudgeWeekCards, isTrue,
+        reason: "the nudge itself doesn't count");
+
+    await tester.tap(find.byKey(const ValueKey('weekCardNext')));
+    await tester.pumpAndSettle();
+    // Hive writes the cache before the file; let it finish.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    expect(Preferences.shouldNudgeWeekCards, isFalse);
+  });
 }

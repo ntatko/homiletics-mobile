@@ -13,6 +13,7 @@ class Preferences {
   static const String _hasSeenFormattingPromptKey = 'hasSeenFormattingPrompt';
   static const String _appLanguageKey = 'appLanguage';
   static const String _hasSeenOnboardingKey = 'hasSeenOnboarding';
+  static const String _hasMovedWeekCardsKey = 'hasMovedWeekCards';
   static const String _removedRecordingsKey = 'removedRecordings';
   static const String _autoRemoveRecordingsKey = 'autoRemoveRecordings';
   static const String _recordingRemovalAgeDaysKey = 'recordingRemovalAgeDays';
@@ -77,6 +78,19 @@ class Preferences {
   static set hasSeenOnboarding(bool seen) =>
       Hive.box(_boxKey).put(_hasSeenOnboardingKey, seen);
 
+  /// Whether Home should nudge its passage cards to show they slide: until
+  /// the user has moved them to another week once (swipe, arrow or key).
+  /// False while the box isn't open, so it never throws.
+  static bool get shouldNudgeWeekCards =>
+      Hive.isBoxOpen(_boxKey) &&
+      Hive.box(_boxKey).get(_hasMovedWeekCardsKey) != true;
+
+  /// Remembers that the user has moved the passage cards.
+  static void markWeekCardsMoved() {
+    if (!shouldNudgeWeekCards) return;
+    Hive.box(_boxKey).put(_hasMovedWeekCardsKey, true);
+  }
+
   /// When "Free up space" removed lecture note [noteId]'s recording, or null
   /// if it didn't. The note keeps its notes and transcripts; this only lets
   /// the editor say where the audio went.
@@ -127,8 +141,8 @@ class Preferences {
 
   /// When the user last made a backup (Settings → Backup & restore), or
   /// null if never.
-  static DateTime? get lastBackupAt =>
-      DateTime.tryParse(Hive.box(_boxKey).get(_lastBackupAtKey) as String? ?? '');
+  static DateTime? get lastBackupAt => DateTime.tryParse(
+      Hive.box(_boxKey).get(_lastBackupAtKey) as String? ?? '');
 
   static set lastBackupAt(DateTime? time) =>
       Hive.box(_boxKey).put(_lastBackupAtKey, time?.toIso8601String());
