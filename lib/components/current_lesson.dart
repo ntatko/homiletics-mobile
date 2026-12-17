@@ -210,16 +210,6 @@ class _CurrentLessonState extends State<CurrentLesson> {
     _filterSchedules(value == _allStudies ? null : value);
   }
 
-  /// Desktops get previous/next arrows by the page dots: a mouse can't
-  /// swipe, and dragging a card isn't something people think to try.
-  static bool get _showPageArrows => switch (defaultTargetPlatform) {
-        TargetPlatform.windows ||
-        TargetPlatform.linux ||
-        TargetPlatform.macOS =>
-          true,
-        _ => false,
-      };
-
   /// Where a page animation that's still running is headed, so a second
   /// press of → before it lands moves on from there.
   int? _pendingPage;
@@ -248,8 +238,11 @@ class _CurrentLessonState extends State<CurrentLesson> {
     });
   }
 
-  /// The dots, with previous/next arrows on desktops and, once you've
-  /// moved off the current week, a button back to it.
+  /// Previous/next arrows at the card's edges, with the dots between them
+  /// and, once you've moved off the current week, a button back to it.
+  /// Every platform gets the arrows: people didn't find the swipe, and past
+  /// nine weeks the dots become a bare "12 / 31" that doesn't say the cards
+  /// move at all.
   Widget _pageIndicator(BuildContext context, AppLocalizations l) {
     final int count = _filteredSchedules.length;
     if (count <= 1) return const SizedBox.shrink();
@@ -265,30 +258,22 @@ class _CurrentLessonState extends State<CurrentLesson> {
         height: 40,
         child: Row(
           children: [
-            const Spacer(),
-            if (_showPageArrows)
-              IconButton(
-                key: const ValueKey('weekCardPrevious'),
-                visualDensity: compact,
-                tooltip: ml.previousPageTooltip,
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: _currentPage > 0 ? () => _goToPage(-1) : null,
-              ),
-            PageDots(count: count, index: _currentPage),
-            if (_showPageArrows)
-              IconButton(
-                key: const ValueKey('weekCardNext'),
-                visualDensity: compact,
-                tooltip: ml.nextPageTooltip,
-                icon: const Icon(Icons.chevron_right_rounded),
-                onPressed:
-                    _currentPage < count - 1 ? () => _goToPage(1) : null,
-              ),
+            IconButton(
+              key: const ValueKey('weekCardPrevious'),
+              visualDensity: compact,
+              tooltip: ml.previousPageTooltip,
+              icon: const Icon(Icons.chevron_left_rounded),
+              onPressed: _currentPage > 0 ? () => _goToPage(-1) : null,
+            ),
             Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: offWeek
-                    ? TextButton(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  PageDots(count: count, index: _currentPage),
+                  if (offWeek) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: TextButton(
                         key: const ValueKey('weekCardThisWeek'),
                         style: TextButton.styleFrom(
                           visualDensity: compact,
@@ -314,9 +299,18 @@ class _CurrentLessonState extends State<CurrentLesson> {
                             ],
                           ],
                         ),
-                      )
-                    : null,
+                      ),
+                    ),
+                  ],
+                ],
               ),
+            ),
+            IconButton(
+              key: const ValueKey('weekCardNext'),
+              visualDensity: compact,
+              tooltip: ml.nextPageTooltip,
+              icon: const Icon(Icons.chevron_right_rounded),
+              onPressed: _currentPage < count - 1 ? () => _goToPage(1) : null,
             ),
           ],
         ),

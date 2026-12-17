@@ -108,11 +108,19 @@ void main() {
     expect(_page(tester), 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('phones keep just the dots', (tester) async {
-    await tester.pumpWidget(_app());
+  testWidgets('phones get the arrows too', (tester) async {
+    await tester.pumpWidget(_app(_aroundToday()));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('weekCardPrevious')), findsNothing);
-    expect(find.byKey(const ValueKey('weekCardNext')), findsNothing);
+    expect(_page(tester), 4);
+
+    await tester.tap(find.byKey(const ValueKey('weekCardNext')));
+    await tester.pumpAndSettle();
+    expect(_page(tester), 5);
+
+    await tester.tap(find.byKey(const ValueKey('weekCardPrevious')));
+    await tester.tap(find.byKey(const ValueKey('weekCardPrevious')));
+    await tester.pumpAndSettle();
+    expect(_page(tester), 3);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('arrow keys flip the cards', (tester) async {
