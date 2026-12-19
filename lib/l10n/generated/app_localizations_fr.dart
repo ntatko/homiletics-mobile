@@ -1364,6 +1364,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get shareSharePdf => 'Partager le PDF';
 
   @override
+  String get sharePreparingPdf => 'Préparation du PDF…';
+
+  @override
   String get shareCopyText => 'Copier en texte';
 
   @override

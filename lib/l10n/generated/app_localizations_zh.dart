@@ -1290,6 +1290,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareSharePdf => '分享 PDF';
 
   @override
+  String get sharePreparingPdf => '正在准备 PDF…';
+
+  @override
   String get shareCopyText => '复制为文字';
 
   @override
@@ -2955,6 +2958,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get shareSharePdf => '分享 PDF';
+
+  @override
+  String get sharePreparingPdf => '正在准备 PDF…';
 
   @override
   String get shareCopyText => '复制为文字';
@@ -4623,6 +4629,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get shareSharePdf => '分享 PDF';
+
+  @override
+  String get sharePreparingPdf => '正在準備 PDF…';
 
   @override
   String get shareCopyText => '複製為文字';

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -249,7 +250,9 @@ void main() {
   });
 
   group('share sheet', () {
-    Future<void> openSheet(WidgetTester tester, String link) async {
+    Future<void> openSheet(WidgetTester tester, String link,
+        {Future<void> Function(Rect anchor)? onSharePdf,
+        Future<void> Function()? onPrint}) async {
       await tester.pumpWidget(_app(Scaffold(
         body: Builder(
           builder: (context) => TextButton(
@@ -258,8 +261,8 @@ void main() {
                 title: 'Homiletics · Romans 3:1-20',
                 buildText: (_) => 'Romans 3:1-20',
                 buildImages: () async => const HandoutImages('study', []),
-                onSharePdf: () async {},
-                onPrint: () async {}),
+                onSharePdf: onSharePdf ?? (_) async {},
+                onPrint: onPrint ?? () async {}),
             child: const Text('share'),
           ),
         ),
@@ -329,6 +332,84 @@ void main() {
       await tester.tap(find.text('Share anyway'));
       await tester.pumpAndSettle();
       expect(copied.last, long);
+    });
+
+    // Issue #98: on a small phone the sheet stopped at 9/16 of the screen,
+    // with Print and Share PDF last, out of sight.
+    testWidgets('Print and Share PDF are in view on a small phone',
+        (tester) async {
+      _setSize(tester, const Size(320, 568));
+      int prints = 0;
+      await openSheet(tester, _link('minimal'), onPrint: () async => prints++);
+      for (final String label in ['Print', 'Share PDF', 'Share as images']) {
+        expect(tester.getRect(find.text(label)).bottom, lessThanOrEqualTo(568),
+            reason: label);
+      }
+      await tester.tap(find.text('Print'));
+      await tester.pumpAndSettle();
+      expect(prints, 1);
+    });
+
+    testWidgets('Share PDF anchors the popover at the tapped row',
+        (tester) async {
+      _setSize(tester, const Size(820, 1180));
+      Rect? anchor;
+      await openSheet(tester, _link('minimal'),
+          onSharePdf: (rect) async => anchor = rect);
+      final Rect row = tester.getRect(find.ancestor(
+          of: find.text('Share PDF'), matching: find.byType(ListTile)));
+      await tester.tap(find.text('Share PDF'));
+      await tester.pumpAndSettle();
+      expect(anchor, row);
+    });
+  });
+
+  group('runPdfAction', () {
+    Future<BuildContext> pumpHost(WidgetTester tester) async {
+      late BuildContext captured;
+      await tester.pumpWidget(_app(Scaffold(
+        body: Builder(builder: (context) {
+          captured = context;
+          return const SizedBox.expand();
+        }),
+      )));
+      return captured;
+    }
+
+    testWidgets('shows progress until ready, then success', (tester) async {
+      final BuildContext context = await pumpHost(tester);
+      late VoidCallback ready;
+      final Completer<bool> result = Completer<bool>();
+      final Future<void> run = runPdfAction(context,
+          action: (onReady) {
+            ready = onReady;
+            return result.future;
+          },
+          success: 'Printed',
+          failure: 'Failed',
+          errorIdentifier: 'test');
+      await tester.pump();
+      expect(find.text('Preparing your PDF…'), findsOneWidget);
+      ready();
+      await tester.pump();
+      expect(find.text('Preparing your PDF…'), findsNothing);
+      result.complete(true);
+      await run;
+      await tester.pump();
+      expect(find.text('Printed'), findsOneWidget);
+    });
+
+    testWidgets('says nothing when the user cancels', (tester) async {
+      final BuildContext context = await pumpHost(tester);
+      await runPdfAction(context,
+          action: (_) async => false,
+          success: 'Printed',
+          failure: 'Failed',
+          errorIdentifier: 'test');
+      await tester.pump();
+      expect(find.text('Printed'), findsNothing);
+      expect(find.text('Failed'), findsNothing);
+      expect(find.text('Preparing your PDF…'), findsNothing);
     });
   });
 }
