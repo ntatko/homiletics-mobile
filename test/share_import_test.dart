@@ -277,6 +277,7 @@ void main() {
         'Share link',
         'Copy link',
         'Show QR code',
+        'Share as text',
         'Copy as text',
         'Share as images',
         'Share PDF',
@@ -332,6 +333,35 @@ void main() {
       await tester.tap(find.text('Share anyway'));
       await tester.pumpAndSettle();
       expect(copied.last, long);
+    });
+
+    // Issues #81, #82: shared to Slack, the link was an unreadable URL and
+    // the images got cut off. Share as text sends the study itself.
+    testWidgets('Share as text sends the study text, above the link',
+        (tester) async {
+      final List<Map<dynamic, dynamic>> shared = [];
+      const MethodChannel channel =
+          MethodChannel('dev.fluttercommunity.plus/share');
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        shared.add(call.arguments as Map);
+        return 'dev.fluttercommunity.plus/share/unavailable';
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null));
+
+      _setSize(tester, const Size(320, 568));
+      await openSheet(tester, _link('homiletic'));
+      expect(tester.getRect(find.text('Share as text')).top,
+          lessThan(tester.getRect(find.text('Share link')).top));
+      expect(tester.getRect(find.text('Share as text')).bottom,
+          lessThanOrEqualTo(568));
+
+      await tester.tap(find.text('Share as text'));
+      await tester.pumpAndSettle();
+      expect(shared, hasLength(1));
+      expect(shared.single['text'], 'Romans 3:1-20');
+      expect(shared.single.containsKey('uri'), isFalse);
     });
 
     // Issue #98: on a small phone the sheet stopped at 9/16 of the screen,

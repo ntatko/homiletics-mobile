@@ -2386,6 +2386,24 @@ abstract class AppLocalizations {
   /// **'Preparing your PDF…'**
   String get sharePreparingPdf;
 
+  /// Share-sheet option: send the study as plain text through the system share sheet (e.g. to Slack).
+  ///
+  /// In en, this message translates to:
+  /// **'Share as text'**
+  String get shareText;
+
+  /// Subtitle under the share-as-text option.
+  ///
+  /// In en, this message translates to:
+  /// **'For Slack, email or a message — no link or images'**
+  String get shareTextSubtitle;
+
+  /// Shown when the system share sheet for the study text fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t share the text.'**
+  String get shareTextShareFailed;
+
   /// Share-sheet option: copy the study to the clipboard as plain text.
   ///
   /// In en, this message translates to:

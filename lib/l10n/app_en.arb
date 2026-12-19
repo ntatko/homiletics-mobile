@@ -1855,6 +1855,18 @@
   "@sharePreparingPdf": {
     "description": "Shown with a spinner while the PDF is built, before the print dialog or share sheet opens."
   },
+  "shareText": "Share as text",
+  "@shareText": {
+    "description": "Share-sheet option: send the study as plain text through the system share sheet (e.g. to Slack)."
+  },
+  "shareTextSubtitle": "For Slack, email or a message — no link or images",
+  "@shareTextSubtitle": {
+    "description": "Subtitle under the share-as-text option."
+  },
+  "shareTextShareFailed": "Couldn't share the text.",
+  "@shareTextShareFailed": {
+    "description": "Shown when the system share sheet for the study text fails."
+  },
   "shareCopyText": "Copy as text",
   "@shareCopyText": {
     "description": "Share-sheet option: copy the study to the clipboard as plain text."

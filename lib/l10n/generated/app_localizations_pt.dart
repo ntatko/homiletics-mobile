@@ -1359,6 +1359,16 @@ class AppLocalizationsPt extends AppLocalizations {
   String get sharePreparingPdf => 'Preparando seu PDF…';
 
   @override
+  String get shareText => 'Compartilhar como texto';
+
+  @override
+  String get shareTextSubtitle =>
+      'Para Slack, e-mail ou mensagem, sem link nem imagens';
+
+  @override
+  String get shareTextShareFailed => 'Não foi possível compartilhar o texto.';
+
+  @override
   String get shareCopyText => 'Copiar como texto';
 
   @override
